@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Public ThingsBoard Dashboard</title>
+<style>
+    body { margin: 0; padding: 0; background: #000; }
+    #frame { width: 100vw; height: 100vh; border: none; }
+</style>
+</head>
+<body>
+
+<iframe id="frame"></iframe>
+
+<script>
+// ================== CẤU HÌNH ==================
+const TB_URL        = "https://thingsboard.cloud";
+const TB_USERNAME   = "khoanguyenfotk5@gmail.com";      
+const TB_PASSWORD   = "Kho@Zuy1405";    
+const DASHBOARD_ID  = "109c0270-c9a2-11f0-bcf0-0bef5ca18fec"; 
+// ==============================================
+
+let accessToken = null;
+let refreshToken = null;
+
+// Hàm login
+async function tbLogin() {
+    const res = await fetch(`${TB_URL}/api/auth/login`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            username: TB_USERNAME,
+            password: TB_PASSWORD
+        })
+    });
+
+    const data = await res.json();
+    accessToken = data.token;
+    refreshToken = data.refreshToken;
+
+    console.log("Đã login. Token:", accessToken);
+    loadDashboard();
+}
+
+// Load dashboard với token hiện tại
+function loadDashboard() {
+    document.getElementById("frame").src =
+        `${TB_URL}/dashboard/${DASHBOARD_ID}?token=${accessToken}`;
+}
+
+// Refresh token 
+async function refreshTokenFunc() {
+    if (!refreshToken) return;
+
+    const res = await fetch(`${TB_URL}/api/auth/token`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ refreshToken })
+    });
+
+    if (!res.ok) {
+        console.log("Refresh thất bại → login lại");
+        return tbLogin();
+    }
+
+    const data = await res.json();
+    accessToken = data.token;
+    refreshToken = data.refreshToken;
+
+    console.log("Đã refresh token:", accessToken);
+    loadDashboard();
+}
+
+// Login khi mở trang
+tbLogin();
+
+// Refresh token mỗi 10 phút (600000 ms)
+setInterval(refreshTokenFunc, 600000);
+</script>
+
+</body>
+</html>
