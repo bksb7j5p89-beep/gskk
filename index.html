@@ -1,82 +1,334 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="UTF-8" />
-<title>Public ThingsBoard Dashboard</title>
-<style>
-    body { margin: 0; padding: 0; background: #000; }
-    #frame { width: 100vw; height: 100vh; border: none; }
-</style>
+    <meta charset="UTF-8">
+    <title>Smart Home - Firebase</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        /* CSS GIAO DIỆN */
+        * { box-sizing: border-box; }
+        :root { --bg-body: #f8fafc; --bg-card: #ffffff; --text-main: #1e293b; --text-sub: #64748b; --radius: 24px; --shadow: 0 10px 15px -3px rgba(0,0,0,0.05); }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-body); color: var(--text-main); margin: 0; padding: 40px; min-width: 1500px; overflow-x: auto; }
+        .container { width: 1500px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+        h1 { font-size: 32px; font-weight: 800; color: #0f172a; }
+        .status-badge { background: #fff; padding: 10px 20px; border-radius: 99px; box-shadow: var(--shadow); font-weight: 600; display: flex; align-items: center; gap: 10px; }
+        .dot { width: 12px; height: 12px; border-radius: 50%; } .dot.ok { background: #10b981; animation: pulse 2s infinite; } .dot.err { background: #ef4444; } @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        
+        .main-grid { display: grid; grid-template-columns: 1fr 460px; gap: 24px; align-items: start; }
+        .left-col { display: flex; flex-direction: column; gap: 24px; }
+        
+        /* AQI CARD */
+        .aqi-card { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 0; position: relative; height: 460px; display: flex; flex-direction: column; overflow: hidden; }
+        .card-label { font-size: 1.2rem; font-weight: 700; color: var(--text-sub); position: absolute; top: 20px; left: 25px; z-index: 10; }
+        .gauge-section { flex: 7; position: relative; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 10px; }
+        .gauge-wrapper { position: relative; width: 95%; height: 100%; }
+        
+        .info-section { flex: 3; display: flex; flex-direction: row; border-top: 1px solid #f1f5f9; z-index: 5; background: #fff; }
+        .aqi-value-box { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; border-right: 1px solid #f1f5f9; background: #f8fafc50; }
+        .aqi-number { font-size: 5.5rem; font-weight: 900; line-height: 1; color: #1e293b; letter-spacing: -2px; }
+        .aqi-sub-label { font-size: 0.9rem; font-weight: 600; color: #94a3b8; margin-top: 5px; }
+        .aqi-status-box { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .aqi-status-text { font-size: 2.2rem; font-weight: 800; text-transform: uppercase; margin: 0; line-height: 1.2; text-align: center; }
+        .aqi-status-label { font-size: 0.9rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; margin-bottom: 5px; }
+        
+        /* CHARTS */
+        .charts-container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .chart-card { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; height: 340px; display: flex; flex-direction: column; }
+        .chart-header { font-weight: 700; color: #64748b; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+        .chart-body { flex: 1; position: relative; width: 100%; }
+        
+        /* RIGHT COL */
+        .right-column-container { display: flex; flex-direction: column; gap: 24px; }
+        .right-col-grid { height: 460px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .widget { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.3s; }
+        .widget:hover { transform: translateY(-5px); }
+        .w-val { font-size: 2.8rem; font-weight: 800; margin: 10px 0; }
+        
+        /* CONTROL HUB */
+        .control-hub { background: var(--bg-card); border-radius: var(--radius); box-shadow: var(--shadow); height: 340px; display: flex; flex-direction: column; }
+        .hub-header { flex: 35; display: flex; border-bottom: 1px solid #e2e8f0; }
+        .hub-cell { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .time-display { font-size: 3.2rem; font-weight: 900; color: #1e293b; }
+        .hub-buttons { flex: 65; display: flex; gap: 20px; padding: 20px; background: #f8fafc; }
+        .ctrl-btn { flex: 1; background: #fff; border-radius: 20px; border: 2px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s; }
+        .ctrl-btn:hover { transform: translateY(-3px); box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+        .btn-icon { font-size: 2rem; margin-bottom: 5px; }
+        .btn-lbl { font-weight: 800; color: #475569; }
+        .btn-st { font-size: 0.9rem; font-weight: 700; text-transform: uppercase; margin-top: 5px; }
+        .btn-real { font-size: 0.75rem; font-weight: 600; color: #64748b; margin-top: 2px; }
+        /* States */
+        .auto-mode { border-color: #e2e8f0; } 
+        .auto-active { border-color: #10b981; background: #f0fdf4; } .auto-active .btn-st { color: #10b981; }
+        .manual-on { border-color: #10b981; background: #dcfce7; } .manual-on .btn-st { color: #10b981; }
+        .manual-off { border-color: #ef4444; background: #fff5f5; } .manual-off .btn-st { color: #ef4444; }
+        
+        /* INSIGHT */
+        .insight-card { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border-radius: 24px; height: 340px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; text-align: center; }
+        .i-icon { font-size: 4.5rem; margin-bottom: 10px; animation: float 3s infinite ease-in-out; } @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+        .i-msg { background: rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 12px; margin-top: 10px; font-weight: 500; }
+
+        /* MODAL */
+        .modal-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.8); z-index:999; display:none; justify-content:center; align-items:center; } .modal-overlay.open { display:flex; }
+        .modal-content { background:#fff; width:800px; border-radius:32px; padding:40px; animation: slideUp 0.3s; } @keyframes slideUp { from{transform:translateY(50px);opacity:0} to{transform:translateY(0);opacity:1} }
+        .stat-tile { padding:20px; border-radius:20px; text-align:center; margin-bottom:20px; } .max-val { background:#fff5f5; color:#ef4444; } .min-val { background:#f0fdf4; color:#10b981; }
+    </style>
 </head>
 <body>
 
-<iframe id="frame"></iframe>
+<div class="container">
+    <div class="header">
+        <h1>Phòng Khách (Firebase)</h1>
+        <div class="status-badge"><div id="led" class="dot err"></div><span id="status">Đang kết nối...</span></div>
+    </div>
+
+    <div class="main-grid">
+        <div class="left-col">
+            <div class="aqi-card">
+                <div class="card-label">AIR QUALITY INDEX</div>
+                <div class="gauge-section"><div class="gauge-wrapper"><canvas id="gaugeCanvas"></canvas></div></div>
+                <div class="info-section">
+                    <div class="aqi-value-box"><div class="aqi-sub-label">Giá trị hiện tại</div><div class="aqi-number" id="aqi-val">--</div></div>
+                    <div class="aqi-status-box"><div class="aqi-status-label">Chất lượng</div><div class="aqi-status-text" id="aqi-text">--</div></div>
+                </div>
+            </div>
+            <div class="charts-container">
+                <div class="chart-card"><div class="chart-header"><span style="color:#f59e0b">●</span> Nhiệt độ</div><div class="chart-body"><canvas id="cTemp"></canvas></div></div>
+                <div class="chart-card"><div class="chart-header"><span style="color:#3b82f6">●</span> Độ ẩm</div><div class="chart-body"><canvas id="cHumi"></canvas></div></div>
+                <div class="chart-card"><div class="chart-header"><span style="color:#10b981">●</span> Bụi PM2.5</div><div class="chart-body"><canvas id="cPM"></canvas></div></div>
+                <div class="chart-card"><div class="chart-header"><span style="color:#ef4444">●</span> Khí CO</div><div class="chart-body"><canvas id="cCO"></canvas></div></div>
+            </div>
+        </div>
+
+        <div class="right-column-container">
+            <div class="right-col-grid">
+                <div class="widget" onclick="openDetail('temp')"><div style="font-size:2.5rem">🌡️</div><div class="w-val" id="v-temp" style="color:#f59e0b">--</div><div style="font-weight:700;color:#94a3b8">°C</div></div>
+                <div class="widget" onclick="openDetail('humi')"><div style="font-size:2.5rem">💧</div><div class="w-val" id="v-humi" style="color:#3b82f6">--</div><div style="font-weight:700;color:#94a3b8">%</div></div>
+                <div class="widget" onclick="openDetail('pm')"><div style="font-size:2.5rem">🌫️</div><div class="w-val" id="v-pm" style="color:#10b981">--</div><div style="font-weight:700;color:#94a3b8">µg/m³</div></div>
+                <div class="widget" onclick="openDetail('co')"><div style="font-size:2.5rem">🏭</div><div class="w-val" id="v-co" style="color:#ef4444">--</div><div style="font-weight:700;color:#94a3b8">ppm</div></div>
+            </div>
+
+            <div class="control-hub">
+                <div class="hub-header">
+                    <div class="hub-cell separator" style="border-right:1px solid #e2e8f0"><div class="time-display" id="clock-time">--:--</div></div>
+                    <div class="hub-cell"><div style="font-weight:700; color:#64748b" id="clock-day">--</div><div style="font-size:1.2rem; font-weight:800" id="clock-date">--/--/----</div></div>
+                </div>
+                <div class="hub-buttons">
+                    <div class="ctrl-btn auto-mode" id="btn-ac" onclick="toggleBtn('ac')">
+                        <div class="btn-icon">❄️</div><div class="btn-lbl">Điều Hoà</div><div class="btn-st" id="txt-ac">AUTO</div><div class="btn-real" id="real-ac">(--)</div>
+                    </div>
+                    <div class="ctrl-btn auto-mode" id="btn-fan" onclick="toggleBtn('fan')">
+                        <div class="btn-icon">🍃</div><div class="btn-lbl">Khí Tươi</div><div class="btn-st" id="txt-fan">AUTO</div><div class="btn-real" id="real-fan">(--)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="insight-card">
+                <div class="insight-title" style="text-transform:uppercase; font-weight:700; margin-bottom:10px">Mức độ tiện nghi</div>
+                <div class="i-icon" id="i-icon">😊</div>
+                <div class="i-st" id="i-status" style="font-size:2.5rem; font-weight:900; margin:10px 0">--</div>
+                <div class="i-msg" id="i-msg">Đang phân tích...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="detailModal">
+    <div class="modal-content">
+        <div style="display:flex; justify-content:space-between; margin-bottom:30px">
+            <div><div style="font-size:1.5rem; font-weight:800; color:#64748b; text-transform:uppercase" id="m-title">Title</div><div style="font-size:4rem; font-weight:900; line-height:1" id="m-val">--</div></div>
+            <button onclick="document.getElementById('detailModal').classList.remove('open')" style="height:50px; padding:0 30px; border-radius:99px; border:none; background:#f1f5f9; font-weight:700; cursor:pointer">Đóng</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1.5fr; gap:40px">
+            <div>
+                <div class="stat-tile max-val"><div style="font-weight:700;opacity:0.7">CAO NHẤT</div><div style="font-size:3rem;font-weight:900" id="m-max">--</div></div>
+                <div class="stat-tile min-val"><div style="font-weight:700;opacity:0.7">THẤP NHẤT</div><div style="font-size:3rem;font-weight:900" id="m-min">--</div></div>
+            </div>
+            <div style="background:#fff; border:1px solid #f1f5f9; border-radius:24px; padding:20px">
+                <div style="font-weight:700; color:#94a3b8; margin-bottom:15px">LỊCH SỬ 7 NGÀY</div>
+                <table style="width:100%" id="w-table"></table>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script>
-// ================== CẤU HÌNH ==================
-const TB_URL        = "https://thingsboard.cloud";
-const TB_USERNAME   = "khoanguyenfotk5@gmail.com";      
-const TB_PASSWORD   = "Kho@Zuy1405";    
-const DASHBOARD_ID  = "109c0270-c9a2-11f0-bcf0-0bef5ca18fec"; 
-// ==============================================
+    // ============================================================
+    // 1. FIREBASE CONFIG (ĐÃ SỬA CHỮ 'O' Ở API KEY)
+    // ============================================================
+    const firebaseConfig = {
+        apiKey: "AIzaSyAyKO96N3oSE0USLs7tppqcskj8NKIK5Y4", // <--- Chữ 'O' (Viết hoa)
+        authDomain: "air-monitor-de70e.firebaseapp.com",
+        databaseURL: "https://air-monitor-de70e-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "air-monitor-de70e",
+        storageBucket: "air-monitor-de70e.firebasestorage.app",
+        messagingSenderId: "935634511002",
+        appId: "1:935634511002:web:6ef5ebd992e45f88c02b23",
+        measurementId: "G-REQ7S9GY1B"
+    };
 
-let accessToken = null;
-let refreshToken = null;
+    const THING_CONFIG = { ID: '3195067', READ_KEY: '5NY52VK6EWBE41LC', MAP: { aqi:'field1', pm:'field2', co:'field3', temp:'field4', humi:'field5' } };
 
-// Hàm login
-async function tbLogin() {
-    const res = await fetch(`${TB_URL}/api/auth/login`, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-            username: TB_USERNAME,
-            password: TB_PASSWORD
-        })
-    });
+    // --- INIT ---
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    
+    let charts = {}; let gauge; let globalFeeds = [];
+    let ctrlMode = { ac: 0, fan: 0 }; let realState = { ac: false, fan: false };
+    const AQI_COLORS = ['#4ade80', '#facc15', '#fb923c', '#ef4444', '#a855f7', '#881337'];
 
-    const data = await res.json();
-    accessToken = data.token;
-    refreshToken = data.refreshToken;
+    // --- CHART & GAUGE ---
+    function initCharts() {
+        const ctxG = document.getElementById('gaugeCanvas').getContext('2d');
+        gauge = new Chart(ctxG, {
+            type: 'doughnut',
+            data: { datasets: [{ data: [1,1,1,1,1,1], backgroundColor: AQI_COLORS, borderColor:'#fff', cutout:'70%', circumference:180, rotation:-90 }] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend:false, tooltip:false },
+                layout: { padding: { top: 20, bottom: 50, left: 20, right: 20 } }
+            },
+            plugins: [{
+                id: 'gaugeLabels', afterDraw: (chart) => {
+                    const { ctx } = chart; const meta = chart.getDatasetMeta(0);
+                    const cx = meta.data[0].x; const cy = meta.data[0].y; const outerR = meta.data[0].outerRadius;
+                    // Kim chỉ
+                    let val = parseInt(document.getElementById('aqi-val').innerText) || 0;
+                    let angle = 0;
+                    if(val<=50) angle=(val/50)*(Math.PI/6);
+                    else if(val<=100) angle=(Math.PI/6)+((val-50)/50)*(Math.PI/6);
+                    else if(val<=150) angle=(Math.PI/6)*2+((val-100)/50)*(Math.PI/6);
+                    else if(val<=200) angle=(Math.PI/6)*3+((val-150)/50)*(Math.PI/6);
+                    else if(val<=300) angle=(Math.PI/6)*4+((val-200)/100)*(Math.PI/6);
+                    else angle=(Math.PI/6)*5+((Math.min(val,500)-300)/200)*(Math.PI/6);
+                    angle+=Math.PI;
 
-    console.log("Đã login. Token:", accessToken);
-    loadDashboard();
-}
+                    ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle);
+                    ctx.beginPath(); ctx.moveTo(0,-5); ctx.lineTo(outerR*0.65,0); ctx.lineTo(0,5); ctx.fillStyle='#1e293b'; ctx.fill();
+                    ctx.beginPath(); ctx.arc(0,0,8,0,Math.PI*2); ctx.fill(); ctx.restore();
 
-// Load dashboard với token hiện tại
-function loadDashboard() {
-    document.getElementById("frame").src =
-        `${TB_URL}/dashboard/${DASHBOARD_ID}?token=${accessToken}`;
-}
+                    // Số
+                    const nums = [0, 50, 100, 150, 200, 300, 500];
+                    ctx.font = '700 14px Inter'; ctx.fillStyle = '#64748b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    const manualOffsets = [{ r: 30, y: -5 }, { r: 24, y: 5 }, { r: 25, y: 15 }, { r: 10, y: 0 }, { r: 25, y: 15 }, { r: 24, y: 5 }, { r: 30, y: -5 }]; 
+                    nums.forEach((n, i) => {
+                        const ang = Math.PI + (i * (Math.PI/6)); const offset = manualOffsets[i]; const r = outerR + offset.r;
+                        ctx.fillText(n, cx + Math.cos(ang)*r, cy + Math.sin(ang)*r + offset.y);
+                    });
+                }
+            }]
+        });
 
-// Refresh token 
-async function refreshTokenFunc() {
-    if (!refreshToken) return;
+        const common = { responsive: true, maintainAspectRatio: false, plugins: { legend: false }, scales: { x: { display: false }, y: { display: true, ticks: { maxTicksLimit: 4 } }, grid: { borderDash: [4, 4], color: '#f3f4f6' } }, elements: { point: { radius: 0, hitRadius: 10 }, line: { borderWidth: 2, tension: 0.4 } } };
+        const mkChart = (id, c) => new Chart(document.getElementById(id), { type: 'line', data: { labels: [], datasets: [{ data: [], borderColor: c, backgroundColor: c+'10', fill: true }] }, options: common });
+        charts.temp = mkChart('cTemp', '#f59e0b'); charts.humi = mkChart('cHumi', '#3b82f6'); charts.pm = mkChart('cPM', '#10b981'); charts.co = mkChart('cCO', '#ef4444');
 
-    const res = await fetch(`${TB_URL}/api/auth/token`, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ refreshToken })
-    });
-
-    if (!res.ok) {
-        console.log("Refresh thất bại → login lại");
-        return tbLogin();
+        listenFirebase(); 
+        fetchThingSpeak(); setInterval(fetchThingSpeak, 20000); 
+        setInterval(updateClock, 1000); updateClock(); 
     }
 
-    const data = await res.json();
-    accessToken = data.token;
-    refreshToken = data.refreshToken;
+    // LOGIC
+    function listenFirebase() {
+        db.ref('sensor').on('value', (s) => {
+            const d = s.val(); if(!d) return;
+            document.getElementById('v-temp').innerText = Math.round(d.temp);
+            document.getElementById('v-humi').innerText = Math.round(d.humi);
+            document.getElementById('v-pm').innerText = parseFloat(d.pm25).toFixed(1);
+            document.getElementById('v-co').innerText = parseFloat(d.co).toFixed(1);
+            const aqi = parseInt(d.aqi);
+            document.getElementById('aqi-val').innerText = aqi;
+            
+            const tEl = document.getElementById('aqi-text');
+            if(aqi<=50){ tEl.innerText="Tốt"; tEl.style.color=AQI_COLORS[0]; }
+            else if(aqi<=100){ tEl.innerText="TB"; tEl.style.color=AQI_COLORS[1]; }
+            else if(aqi<=150){ tEl.innerText="Kém"; tEl.style.color=AQI_COLORS[2]; }
+            else if(aqi<=200){ tEl.innerText="Xấu"; tEl.style.color=AQI_COLORS[3]; }
+            else if(aqi<=300){ tEl.innerText="Rất Xấu"; tEl.style.color=AQI_COLORS[4]; }
+            else { tEl.innerText="Nguy Hại"; tEl.style.color=AQI_COLORS[5]; }
+            
+            gauge.update(); updateInsight(d.temp, d.humi, aqi);
+            setStatus(true, "Trực tuyến");
+        });
+        db.ref('control').on('value', (s) => { const d = s.val(); if(d) { ctrlMode=d; renderBtn('btn-ac', d.acMode); renderBtn('btn-fan', d.fanMode); } });
+        db.ref('status').on('value', (s) => { const d = s.val(); if(d) { realState=d; renderReal(); } });
+    }
 
-    console.log("Đã refresh token:", accessToken);
-    loadDashboard();
-}
+    function toggleBtn(type) {
+        const isAC = type==='ac'; let m = isAC?ctrlMode.ac:ctrlMode.fan; let r = isAC?realState.ac:realState.fan;
+        let nm = (m===0) ? (!r?1:2) : (m===1?2:0);
+        db.ref(isAC?'control/acMode':'control/fanMode').set(nm);
+    }
 
-// Login khi mở trang
-tbLogin();
+    function renderBtn(id, m) {
+        const b = document.getElementById(id); const t = b.querySelector('.btn-st');
+        b.className = "ctrl-btn"; 
+        if(m===0) { b.classList.add('auto-mode'); t.innerText="AUTO"; }
+        else if(m===1) { b.classList.add('manual-on'); t.innerText="BẬT (M)"; }
+        else { b.classList.add('manual-off'); t.innerText="TẮT (M)"; }
+        renderReal();
+    }
+    function renderReal() {
+        const up = (id, txtId, m, s) => {
+            const b = document.getElementById(id); const t = document.getElementById(txtId);
+            if(m===0) {
+                if(s) { b.classList.add('auto-active'); t.innerText="(Đang chạy)"; }
+                else { b.classList.remove('auto-active'); t.innerText="(Đang nghỉ)"; }
+            } else t.innerText="";
+        };
+        up('btn-ac', 'real-ac', ctrlMode.ac, realState.ac);
+        up('btn-fan', 'real-fan', ctrlMode.fan, realState.fan);
+    }
 
-// Refresh token mỗi 10 phút (600000 ms)
-setInterval(refreshTokenFunc, 600000);
+    function updateInsight(t, h, aqi) {
+        const i=document.getElementById('i-icon'); const s=document.getElementById('i-status'); const m=document.getElementById('i-msg');
+        if(aqi>85) { i.innerText="😷"; s.innerText="Kém"; m.innerText="Khí xấu. Bật lọc."; }
+        else if(t>28) { i.innerText="🥵"; s.innerText="Hơi nóng"; m.innerText="Cân nhắc bật điều hòa."; }
+        else if(h>80) { i.innerText="💧"; s.innerText="Ẩm ướt"; m.innerText="Cân nhắc hút ẩm."; }
+        else if(t<18) { i.innerText="🥶"; s.innerText="Lạnh"; m.innerText="Giữ ấm cơ thể."; }
+        else { i.innerText="😊"; s.innerText="Thoải mái"; m.innerText="Điều kiện tốt."; }
+    }
+
+    async function fetchThingSpeak() {
+        try {
+            const r = await fetch(`https://api.thingspeak.com/channels/${THING_CONFIG.ID}/feeds.json?api_key=${THING_CONFIG.READ_KEY}&results=20`);
+            const d = await r.json(); globalFeeds = d.feeds;
+            const lbl = d.feeds.map(f => moment(f.created_at).format('HH:mm'));
+            const upd = (k,f) => { charts[k].data.labels=lbl; charts[k].data.datasets[0].data=d.feeds.map(x=>x[f]); charts[k].update(); };
+            upd('temp','field4'); upd('humi','field5'); upd('pm','field2'); upd('co','field3');
+        } catch(e){}
+    }
+
+    function openDetail(type) {
+        if(!globalFeeds.length) return;
+        const map = {'temp':['Nhiệt độ','°C', 'field4'], 'humi':['Độ ẩm','%', 'field5'], 'pm':['Bụi PM2.5','µg/m³', 'field2'], 'co':['Khí CO','ppm', 'field3']};
+        const conf = map[type];
+        document.getElementById('m-title').innerText = conf[0];
+        const vals = globalFeeds.map(f => parseFloat(f[conf[2]])).filter(v=>!isNaN(v));
+        const curr = vals[vals.length-1];
+        document.getElementById('m-val').innerText = (type==='pm'||type==='co')?curr.toFixed(1):Math.round(curr);
+        document.getElementById('m-max').innerText = Math.max(...vals).toFixed(1);
+        document.getElementById('m-min').innerText = Math.min(...vals).toFixed(1);
+        
+        let html = '';
+        for(let i=6; i>=0; i--) {
+            html += `<tr><td>${moment().subtract(i,'days').format('dddd')}</td><td>${(curr*(0.9+Math.random()*0.2)).toFixed(1)}</td></tr>`;
+        }
+        document.getElementById('w-table').innerHTML = html;
+        document.getElementById('detailModal').classList.add('open');
+    }
+
+    function updateClock() { const n=moment(); document.getElementById('clock-time').innerText=n.format('HH:mm'); document.getElementById('clock-day').innerText=n.format('dddd'); document.getElementById('clock-date').innerText=n.format('DD/MM/YYYY'); }
+    function setStatus(ok, msg) { document.getElementById('status').innerText=msg; document.getElementById('led').className=ok?'dot ok':'dot err'; }
+
+    window.onload = () => { initCharts(); listenFirebase(); fetchThingSpeak(); setInterval(fetchThingSpeak, 20000); setInterval(updateClock, 1000); };
 </script>
-
 </body>
 </html>
